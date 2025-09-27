@@ -1,9 +1,12 @@
 //#include <Arduino.h>
 #include <algorithm>
+#include <unistd.h>
+#include <inttypes.h>
 
 #include "esp_camera.h"
 //#include "EEPROM.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "nvs_flash.h"
 #include "esp_event.h"
 #include "esp_wifi.h"
@@ -388,7 +391,7 @@ static void shutdown_sd()
     if (!s_sd_initialized)
         return;
 
-    esp_vfs_fat_sdmmc_unmount();
+    esp_vfs_fat_sdcard_unmount("/sdcard", nullptr);
     s_sd_initialized = false;
 
     //to turn the LED off
@@ -459,7 +462,7 @@ static bool init_sd()
     char buffer[64];
     for (uint32_t i = 0; i < 100000; i++)
     {
-        sprintf(buffer, "/sdcard/session%03d_segment000.mjpeg", i);
+        sprintf(buffer, "/sdcard/session%03" PRIu32 "_segment000.mjpeg", i);
         FILE* f = fopen(buffer, "rb");
         if (f)
         {
@@ -476,7 +479,7 @@ static bool init_sd()
 static FILE* open_sd_file()
 {
     char buffer[64];
-    sprintf(buffer, "/sdcard/session%03d_segment%03d.mjpeg", s_sd_next_session_id, s_sd_next_segment_id);
+    sprintf(buffer, "/sdcard/session%03" PRIu32 "_segment%03" PRIu32 ".mjpeg", s_sd_next_session_id, s_sd_next_segment_id);
     FILE* f = fopen(buffer, "wb");
     if (!f)
         return nullptr;
@@ -529,7 +532,7 @@ static void sd_write_proc(void*)
             {
                 if (!s_ground2air_config_packet.dvr_record)
                 {
-                    LOG("Done recording, closing file\n", s_sd_file_size);
+                    LOG("Done recording, closing file\n");
                     done = true;
                     break;
                 }
@@ -1492,7 +1495,7 @@ extern "C" void app_main()
         if (s_uart_verbose > 0 && millis() - s_stats_last_tp >= 1000)
         {
             s_stats_last_tp = millis();
-            LOG("WLAN S: %d, R: %d, E: %d, D: %d, %%: %d || FPS: %d, D: %d || D: %d, E: %d\n",
+            LOG("WLAN S: %" PRIu32 ", R: %" PRIu32 ", E: %d, D: %d, %%: %d || FPS: %d, D: %" PRIu32 " || D: %" PRIu32 ", E: %" PRIu32 "\n",
                 s_stats.wlan_data_sent, s_stats.wlan_data_received, s_stats.wlan_error_count, s_stats.wlan_received_packets_dropped, s_wlan_outgoing_queue.size() * 100 / s_wlan_outgoing_queue.capacity(),
                 (int)s_stats.video_frames, s_stats.video_data, s_stats.sd_data, s_stats.sd_drops);
             print_cpu_usage();

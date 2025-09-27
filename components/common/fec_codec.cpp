@@ -2,6 +2,7 @@
 #include <cassert>
 #include <algorithm>
 #include "esp_task_wdt.h"
+#include "esp_timer.h"
 #include "safe_printf.h"
 
 static constexpr unsigned BLOCK_NUMS[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
@@ -469,7 +470,7 @@ IRAM_ATTR bool Fec_Codec::encode_data(const void* _data, size_t size, bool block
             crt_packet.size = 0;
         }
 
-        size_t s = std::min(m_descriptor.mtu - crt_packet.size, size);
+        size_t s = std::min(static_cast<size_t>(m_descriptor.mtu - crt_packet.size), size);
         size_t offset = crt_packet.size;
         memcpy(crt_packet.data + sizeof(Packet_Header) + offset, data, s);
         data += s;
@@ -622,7 +623,7 @@ IRAM_ATTR bool Fec_Codec::decode_data(const void* _data, size_t size, bool block
         }
         else //we got the header, store only the data now
         {
-            size_t s = std::min(m_descriptor.mtu - crt_packet.size, size);
+            size_t s = std::min(static_cast<size_t>(m_descriptor.mtu - crt_packet.size), size);
             size_t offset = crt_packet.size;
             memcpy(crt_packet.data + offset, data, s);
             data += s;

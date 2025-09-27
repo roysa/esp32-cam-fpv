@@ -21,12 +21,16 @@
 #include "freertos/semphr.h"
 #include "soc/soc.h"
 #include "soc/gpio_sig_map.h"
+#include "soc/gpio_struct.h"
 #include "soc/i2s_reg.h"
 #include "soc/i2s_struct.h"
 #include "soc/io_mux_reg.h"
 #include "driver/gpio.h"
+#include "esp_timer.h"
 #include "driver/rtc_io.h"
 #include "driver/periph_ctrl.h"
+#include "esp_private/periph_ctrl.h"
+#include "esp_rom_gpio.h"
 #include "esp_intr_alloc.h"
 #include "esp_system.h"
 #include "nvs_flash.h"
@@ -167,11 +171,7 @@ static size_t i2s_bytes_per_sample(i2s_sampling_mode_t mode)
 
 static int IRAM_ATTR _gpio_get_level(gpio_num_t gpio_num)
 {
-    if (gpio_num < 32) {
-        return (GPIO.in >> gpio_num) & 0x1;
-    } else {
-        return (GPIO.in1.data >> (gpio_num - 32)) & 0x1;
-    }
+    return gpio_get_level(gpio_num);
 }
 
 static void IRAM_ATTR vsync_intr_disable()
@@ -388,18 +388,18 @@ static void i2s_init()
     camera_config_t* config = &s_state->config;
 
     // Route input GPIOs to I2S peripheral using GPIO matrix
-    gpio_matrix_in(config->pin_d0, I2S0I_DATA_IN0_IDX, false);
-    gpio_matrix_in(config->pin_d1, I2S0I_DATA_IN1_IDX, false);
-    gpio_matrix_in(config->pin_d2, I2S0I_DATA_IN2_IDX, false);
-    gpio_matrix_in(config->pin_d3, I2S0I_DATA_IN3_IDX, false);
-    gpio_matrix_in(config->pin_d4, I2S0I_DATA_IN4_IDX, false);
-    gpio_matrix_in(config->pin_d5, I2S0I_DATA_IN5_IDX, false);
-    gpio_matrix_in(config->pin_d6, I2S0I_DATA_IN6_IDX, false);
-    gpio_matrix_in(config->pin_d7, I2S0I_DATA_IN7_IDX, false);
-    gpio_matrix_in(config->pin_vsync, I2S0I_V_SYNC_IDX, false);
-    gpio_matrix_in(0x38, I2S0I_H_SYNC_IDX, false);
-    gpio_matrix_in(config->pin_href, I2S0I_H_ENABLE_IDX, false);
-    gpio_matrix_in(config->pin_pclk, I2S0I_WS_IN_IDX, false);
+    esp_rom_gpio_connect_in_signal(config->pin_d0, I2S0I_DATA_IN0_IDX, false);
+    esp_rom_gpio_connect_in_signal(config->pin_d1, I2S0I_DATA_IN1_IDX, false);
+    esp_rom_gpio_connect_in_signal(config->pin_d2, I2S0I_DATA_IN2_IDX, false);
+    esp_rom_gpio_connect_in_signal(config->pin_d3, I2S0I_DATA_IN3_IDX, false);
+    esp_rom_gpio_connect_in_signal(config->pin_d4, I2S0I_DATA_IN4_IDX, false);
+    esp_rom_gpio_connect_in_signal(config->pin_d5, I2S0I_DATA_IN5_IDX, false);
+    esp_rom_gpio_connect_in_signal(config->pin_d6, I2S0I_DATA_IN6_IDX, false);
+    esp_rom_gpio_connect_in_signal(config->pin_d7, I2S0I_DATA_IN7_IDX, false);
+    esp_rom_gpio_connect_in_signal(config->pin_vsync, I2S0I_V_SYNC_IDX, false);
+    esp_rom_gpio_connect_in_signal(0x38, I2S0I_H_SYNC_IDX, false);
+    esp_rom_gpio_connect_in_signal(config->pin_href, I2S0I_H_ENABLE_IDX, false);
+    esp_rom_gpio_connect_in_signal(config->pin_pclk, I2S0I_WS_IN_IDX, false);
 
     // Enable and configure I2S peripheral
     periph_module_enable(PERIPH_I2S0_MODULE);
@@ -545,8 +545,9 @@ static void IRAM_ATTR i2s_isr(void* arg)
 
 static void IRAM_ATTR vsync_isr(void* arg)
 {
-    GPIO.status1_w1tc.val = GPIO.status1.val;
-    GPIO.status_w1tc = GPIO.status;
+    // Clear GPIO interrupt status - use proper ESP-IDF function
+    gpio_intr_disable(s_state->config.pin_vsync);
+    gpio_intr_enable(s_state->config.pin_vsync);
     bool need_yield = false;
     //if vsync is low and we have received some data, frame is done
     if (_gpio_get_level(s_state->config.pin_vsync) == 0) {
